@@ -3,9 +3,9 @@ const cv=document.getElementById('c'), x=cv.getContext('2d'), wrap=document.getE
 const load=src=>{const i=new Image();i.src=src;return i};
 // the cup is its own layer, enlarged around the middle of its base
 const K=CONFIG.cupScale, DY=42, T=([a,b])=>[534+(a-534)*K,1440+DY+(b-1440)*K];
-const cupImg=load('assets/cup.png');
+const cupImg=load('assets/cup.webp');
 const drawCup=()=>{if(cupImg.complete&&cupImg.naturalWidth)x.drawImage(cupImg,534*(1-K),1440*(1-K)+DY,W*K,H*K)};
-const bg=load('assets/background-nocup.jpg'), imgs=S.map(s=>load(s.image));
+const bg=load(CONFIG.background), imgs=S.map(s=>load(s.image));
 let W=1080,H=1730;
 function resize(){const k=Math.min(innerWidth/W,innerHeight/H);wrap.style.width=W*k+'px';wrap.style.height=H*k+'px';
   const pg=document.getElementById('page').style;pg.width=W*k+'px';pg.height=H*k+'px';pg.margin='auto'; // same frame as the game

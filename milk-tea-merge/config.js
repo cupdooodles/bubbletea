@@ -1,6 +1,6 @@
 // ===== EDIT EVERYTHING HERE =====
 const CONFIG = {
-  background: 'assets/background.jpg',
+  background: 'assets/background-nocup.jpg',
   music: 'assets/audio/background-music.mp3',
   musicVolume: 0.8,
   // diameter is in background-image pixels (image is about 1080 wide)
