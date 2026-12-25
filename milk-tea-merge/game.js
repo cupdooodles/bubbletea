@@ -1,8 +1,11 @@
 const {Engine,Bodies,Body,Composite,Events}=Matter, S=CONFIG.stages, P=CONFIG.physics;
 const cv=document.getElementById('c'), x=cv.getContext('2d'), wrap=document.getElementById('wrap'), over=document.getElementById('over');
 const load=src=>{const i=new Image();i.src=src;return i};
-const bg=load('assets/background-clean.jpg'),
-  sparkles=[[918,180,1035,425],[0,755,140,1112],[905,1015,1038,1290],[95,292,170,378],[878,582,975,692],[125,1172,215,1272]].map((b,i)=>({b,i,img:load(`assets/sparkles/${i+1}.png`)})), imgs=S.map(s=>load(s.image));
+// the cup is its own layer, enlarged around the middle of its base
+const K=CONFIG.cupScale, DY=42, T=([a,b])=>[534+(a-534)*K,1440+DY+(b-1440)*K];
+const cupImg=load('assets/cup.png');
+const drawCup=()=>{if(cupImg.complete&&cupImg.naturalWidth)x.drawImage(cupImg,534*(1-K),1440*(1-K)+DY,W*K,H*K)};
+const bg=load('assets/background-nocup.jpg'), imgs=S.map(s=>load(s.image));
 let W=1080,H=1730;
 function resize(){const k=Math.min(innerWidth/W,innerHeight/H);wrap.style.width=W*k+'px';wrap.style.height=H*k+'px';
   const pg=document.getElementById('page').style;pg.width=W*k+'px';pg.height=H*k+'px';pg.margin='auto'; // same frame as the game
@@ -17,7 +20,7 @@ const startMusic=()=>{if(music.paused)music.play().catch(()=>{})};
 let engine,balls,merges,pops,score,cur,next,aim=540,cool=0,ended;
 const rand=()=>Math.floor(Math.random()*CONFIG.dropStages);
 // cup walls: the traced shape, extended upward so nothing spills out
-const C=CONFIG.cup, path=[[C[0][0]-55,-600],...C,[C.at(-1)[0]+46,-600]];
+const C=CONFIG.cup.map(T), path=[[C[0][0]-55,-600],...C,[C.at(-1)[0]+46,-600]];
 function walls(){return path.slice(1).map((b,i)=>{const a=path[i],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),T=100;
   // push each thick wall outward so its inner face sits on the line
   const nx=-dy/L,ny=dx/L;
@@ -55,18 +58,26 @@ function circle(i,px,py,d,a=0){const m=imgs[i],r=d/2;x.save();x.translate(px,py)
   x.restore();brush(oval(0,0,r-2,r-2),Math.min(1.3,.6+d/600)); // dry-ink outline on top
   if(CONFIG.showStageNumbers)text(i+1,0,r*.6,Math.max(22,d*.17));
   x.restore()}
-function text(t,px,py,size,font='LumiBrush'){x.font=`${size}px ${font},cursive`;x.textAlign='center';x.textBaseline='middle';
-  x.lineWidth=size/6;x.strokeStyle='#2b1d18';x.lineJoin='round';x.strokeText(t,px,py);x.fillStyle='#fff';x.fillText(t,px,py)}
+function text(t,px,py,size,maxW=920){x.font=`${size}px Chalkduster,ChalkFallback,cursive`;x.textAlign='center';x.textBaseline='middle';
+  x.lineWidth=size/6;x.strokeStyle='#2b1d18';x.lineJoin='round';x.strokeText(t,px,py,maxW);x.fillStyle='#fff';x.fillText(t,px,py,maxW)}
 // ---- doodle extras ----
 const INK='#231a12', CUP='#edd8ab', SHADE='#ddc07c';
 const flakes=Array.from({length:34},(_,i)=>({x:(i*397)%1080,y:(i*233)%1340,r:3+i%4,v:28+(i*7)%30,ph:i}));
+// snowflakes painted once with the same dry-ink stroke, in white
+const art={};
+function flakeArt(n){if(art[n])return art[n];const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+  if(!ink.complete||!ink.naturalWidth)return c;
+  const dab=(a,len,w)=>{g.save();g.translate(32,32);g.rotate(a);g.drawImage(ink,0,60+n*90+a*20,22,len,-w/2,-len/2,w,len);g.restore()};
+  if(n<2)for(let i=0;i<9;i++)dab(i*Math.PI/9,30+n*6,20); // rough round dab
+  else for(let i=0;i<(n===2?3:4);i++)dab(i*Math.PI/(n===2?3:4),56,19); // little doodled star
+  g.globalCompositeOperation='source-in';g.fillStyle='#fff';g.fillRect(0,0,64,64);
+  return art[n]=c}
 function sky(t){
-  for(const {b:[a,c,d,e],i,img} of sparkles){if(!img.complete||!img.naturalWidth)continue;
-    const w=d-a,h=e-c,k=Math.sin(t/520+i*1.9);x.save();x.translate(a+w/2,c+h/2);x.scale(1+k*.08,1+k*.08);x.globalAlpha=.78+k*.22;x.drawImage(img,-w/2,-h/2,w,h);x.restore()}
   x.save();x.beginPath();x.rect(0,0,W,1330); // snow stays off the cup
   [[132,482],[350,440],[560,430],[800,445],[938,492],[928,525],[868,540],[806,1395],[545,1450],[275,1385],[190,530],[140,515]].forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));
   x.closePath();x.clip('evenodd');x.fillStyle='#ffffffcc';
-  for(const f of flakes){const y=(f.y+t/1000*f.v)%1340,px=f.x+Math.sin(t/900+f.ph)*14;x.beginPath();x.ellipse(px,y,f.r,f.r*1.15,f.ph,0,7);x.fill()}
+  for(const f of flakes){const y=(f.y+t/1000*f.v)%1340,px=f.x+Math.sin(t/900+f.ph)*14,sp=flakeArt(f.ph%2),z=f.r*7;
+    x.drawImage(sp,px-z/2,y-z/2,z,z)}
   x.restore()}
 // dry-ink stroke lifted from the cup's own outline (assets/brush.png)
 const ink=load('assets/brush.png');
@@ -77,20 +88,20 @@ function brush(pts,k=1){if(!ink.complete||!ink.naturalWidth)return;let at=40;
     x.drawImage(ink,0,at,22,len+2,-11*k,-1,22*k,len+2);x.restore();at+=len}}
 const oval=(cx,cy,rx,ry,a=0,b=Math.PI*2)=>Array.from({length:25},(_,i)=>{const n=a+(b-a)*i/24;return[cx+Math.cos(n)*rx,cy+Math.sin(n)*ry]});
 // outline of the cup: anything clipped with this sits behind it
-const CUPSHAPE=[[132,492],[152,474],[250,456],[400,438],[560,432],[700,438],[820,453],[900,472],[936,490],[928,525],[868,540],[806,1395],[545,1450],[275,1385],[190,530],[140,515]];
+const CUPSHAPE=[[132,492],[152,474],[250,456],[400,438],[560,432],[700,438],[820,453],[900,472],[936,490],[928,525],[868,540],[806,1395],[545,1450],[275,1385],[190,530],[140,515]].map(T);
 function behindCup(maxY){x.beginPath();x.rect(0,-50,W,maxY+50);CUPSHAPE.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.closePath();x.clip('evenodd')}
 let strawW=80;
 function straw(cx,w){const l=cx-w/2,r=cx+w/2,top=34,ry=11,bottom=640;
   x.save(); // only draw above the rim, so nothing peeks out beside the cup
-  x.beginPath();[[0,-50],[0,492],...CUPSHAPE.slice(0,9),[1080,490],[1080,-50]].forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.clip();
-  x.fillStyle=CUP;x.fillRect(l,top,w,bottom-top);
+  x.beginPath();[[0,-50],[0,CUPSHAPE[0][1]],...CUPSHAPE.slice(0,9),[1080,CUPSHAPE[8][1]],[1080,-50]].forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.clip();
+  x.fillStyle='#e19b6c';x.fillRect(l,top,w,bottom-top);
   // dry, broken shading streaks like the ones on the cup
-  x.strokeStyle=SHADE;x.lineCap='round';
+  x.strokeStyle='#c1855c';x.lineCap='round';
   for(const [dx,lw,dash] of [[8,11,[]],[17,3,[70,9,30,6]],[25,2,[18,14,60,22]],[w-10,8,[]],[w-19,2,[44,12]]]){
     x.lineWidth=lw;x.setLineDash(dash);x.beginPath();x.moveTo(l+dx,top+12);x.lineTo(l+dx+3,bottom);x.stroke()}
   x.setLineDash([]);
   for(const px of [l,r])brush(Array.from({length:9},(_,i)=>[px,top+(bottom-top)*i/8]));
-  x.fillStyle=SHADE;x.beginPath();x.ellipse(cx,top,w/2,ry,0,0,7);x.fill();brush(oval(cx,top,w/2,ry),.85);
+  x.fillStyle='#c1855c';x.beginPath();x.ellipse(cx,top,w/2,ry,0,0,7);x.fill();brush(oval(cx,top,w/2,ry),.85);
   x.restore()}
 function note(px,py){x.save();x.translate(px,py);x.fillStyle=CUP;
   x.beginPath();x.moveTo(-13,-34);x.lineTo(36,-45);x.lineTo(37,-30);x.lineTo(-12,-19);x.closePath();x.fill();
@@ -100,8 +111,14 @@ function note(px,py){x.save();x.translate(px,py);x.fillStyle=CUP;
   if(muted)brush([[-44,-44],[44,40]],1.1);
   x.restore()}
 const lumi=load('assets/lumi.png'), BTN={x:540,y:1240,w:520,h:170};
-new FontFace('LumiBrush','url(assets/fonts/brush.ttf)').load().then(f=>document.fonts.add(f)).catch(()=>{});
-new FontFace('RetroFont','url(assets/fonts/retro.ttf)').load().then(f=>document.fonts.add(f)).catch(()=>{});
+new FontFace('ChalkFallback','url(assets/fonts/chalk.ttf)').load().then(f=>document.fonts.add(f)).catch(()=>{});
+// bold label, centred on the real shape of the letters (fonts differ between devices)
+function buttonLabel(t,cx,cy,size,maxW){x.save();x.font=`bold ${size}px Chalkduster,ChalkFallback,cursive`;
+  x.textAlign='center';x.textBaseline='alphabetic';x.lineJoin='round';
+  const m=x.measureText(t),y=cy+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2;
+  x.lineWidth=16;x.strokeStyle='#2b1d18';x.strokeText(t,cx,y,maxW);
+  x.lineWidth=4;x.strokeStyle='#fff';x.strokeText(t,cx,y,maxW); // thickens fonts that have no bold
+  x.fillStyle='#fff';x.fillText(t,cx,y,maxW);x.restore()}
 function gameOver(){x.fillStyle='#2a1d28b3';x.fillRect(0,0,W,H);
   text('Game Over',540,370,190);text('Score: '+score,540,540,100);
   if(lumi.complete&&lumi.naturalWidth){const h=670,w=h*lumi.naturalWidth/lumi.naturalHeight;x.drawImage(lumi,540-w/2,610,w,h)}
@@ -112,9 +129,9 @@ function gameOver(){x.fillStyle='#2a1d28b3';x.fillRect(0,0,W,H);
     for(let i=1;i<8;i++)pts.push([ox+(to-ox)*i/8,y])}
   pts.push(pts[0]);
   x.beginPath();pts.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.strokeStyle='#fff6e0';x.lineWidth=36;x.lineJoin='round';x.stroke();x.fillStyle='#e59a68';x.fill();
-  brush(pts,1.5);text('PLAY AGAIN',cx,cy+6,44,'RetroFont')}
+  brush(pts,1.5);buttonLabel('PLAY AGAIN',cx,cy,66,440)}
 function draw(){x.clearRect(0,0,W,H);if(bg.complete&&bg.naturalWidth)x.drawImage(bg,0,0,W,H);
-  const now=performance.now();sky(now);
+  const now=performance.now();sky(now);drawCup();
   x.setLineDash([14,16]);x.lineWidth=4;
   const ax=clampX(aim,CONFIG.dropY,S[cur].d/2);
   if(!ended&&cool<=0){x.beginPath();x.moveTo(ax,CONFIG.dropY);x.lineTo(ax,1300);x.strokeStyle='#ffffffaa';x.stroke()}
@@ -122,11 +139,11 @@ function draw(){x.clearRect(0,0,W,H);if(bg.complete&&bg.naturalWidth)x.drawImage
   for(const b of balls){b.pop=Math.max(0,(b.pop||0)-.07);circle(b.stage,b.position.x,b.position.y,S[b.stage].d*(1+Math.sin(b.pop*Math.PI)*.1),b.angle)}
   const d=S[cur].d,t=1-Math.max(0,Math.min(1,cool/CONFIG.dropCooldown));
   strawW+=(d+22-strawW)*.2;straw(ax,strawW);
-  if(!ended)circle(cur,ax,70+(CONFIG.dropY-70)*t*t,d); // next ball slides down the straw
+  if(!ended)circle(cur,ax,20+(CONFIG.dropY-20)*t*t,d); // next ball slides down the straw
   // repaint the orange lid on top, so balls pass behind it
   if(bg.complete&&bg.naturalWidth){x.save();x.beginPath();
-    [...CUPSHAPE.slice(0,9),[932,515],[868,538],[862,508],[820,486],[700,469],[560,461],[440,465],[300,478],[192,503],[186,527],[140,514]].forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));
-    x.clip();x.drawImage(bg,0,0,W,H);x.restore()}
+    [...CUPSHAPE.slice(0,9),...[[932,515],[868,538],[862,508],[820,486],[700,469],[560,461],[440,465],[300,478],[192,503],[186,527],[140,514]].map(T)].forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));
+    x.clip();drawCup();x.restore()}
   pops=pops.filter(p=>(p.t-=.03)>0);
   for(const p of pops){x.globalAlpha=p.t;x.strokeStyle='#fff';x.lineWidth=6;
     for(let k=0;k<8;k++){const a=k*Math.PI/4,q=p.r+10+(1-p.t)*30;x.beginPath();x.moveTo(p.x+Math.cos(a)*q,p.y+Math.sin(a)*q);x.lineTo(p.x+Math.cos(a)*(q+18),p.y+Math.sin(a)*(q+18));x.stroke()}
