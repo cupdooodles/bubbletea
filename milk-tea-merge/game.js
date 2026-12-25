@@ -9,7 +9,7 @@ const bg=load('assets/background-nocup.jpg'), imgs=S.map(s=>load(s.image));
 let W=1080,H=1730;
 function resize(){const k=Math.min(innerWidth/W,innerHeight/H);wrap.style.width=W*k+'px';wrap.style.height=H*k+'px';
   const pg=document.getElementById('page').style;pg.width=W*k+'px';pg.height=H*k+'px';pg.margin='auto'; // same frame as the game
-  const r=Math.min(devicePixelRatio||1,2);cv.width=W*k*r;cv.height=H*k*r;x.setTransform(cv.width/W,0,0,cv.height/H,0,0)}
+  const r=Math.min(devicePixelRatio||1,1.6);cv.width=W*k*r;cv.height=H*k*r;x.setTransform(cv.width/W,0,0,cv.height/H,0,0)}
 bg.onload=()=>{W=bg.naturalWidth;H=bg.naturalHeight;resize()};addEventListener('resize',resize);resize();
 
 const music=new Audio(CONFIG.music);music.loop=true;music.volume=CONFIG.musicVolume;
@@ -29,9 +29,9 @@ function walls(){return path.slice(1).map((b,i)=>{const a=path[i],dx=b[0]-a[0],d
 const side=(a,b,y)=>a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]);
 const clampX=(v,y,r)=>Math.max(side(path[0],path[1],y)+r+2,Math.min(side(path.at(-2),path.at(-1),y)-r-2,v));
 
-function add(i,px,py){const b=Bodies.circle(px,py,S[i].d/2,{restitution:P.restitution,friction:P.friction,frictionStatic:P.frictionStatic},40);
+function add(i,px,py){const b=Bodies.circle(px,py,S[i].d/2,{restitution:P.restitution,friction:P.friction,frictionStatic:P.frictionStatic},26);
   b.stage=i;b.age=0;b.high=0;balls.add(b);Composite.add(engine.world,b);return b}
-function reset(){engine=Engine.create({positionIterations:10,velocityIterations:8});engine.gravity.y=P.gravity;
+function reset(){engine=Engine.create({positionIterations:8,velocityIterations:6});engine.gravity.y=P.gravity;
   Composite.add(engine.world,walls());balls=new Set();merges=[];pops=[];score=0;cur=rand();next=rand();cool=0;ended=false;
   const hit=e=>{for(const {bodyA:a,bodyB:b} of e.pairs)
     if(a.stage!==undefined&&a.stage===b.stage&&a.stage<S.length-1&&!a.used&&!b.used){a.used=b.used=true;merges.push([a,b])}};
@@ -52,12 +52,28 @@ function step(dt){if(ended||pageOpen())return;Engine.update(engine,dt);merge();c
     b.high=above?b.high+dt:0;
     if(b.high>CONFIG.overflowTime){ended=true;}}}
 
-function circle(i,px,py,d,a=0){const m=imgs[i],r=d/2;x.save();x.translate(px,py);x.rotate(a);
-  x.save();x.beginPath();x.arc(0,0,r-2,0,7);x.fillStyle=S[i].color;x.fill();x.clip();
-  if(m.complete&&m.naturalWidth){const k=d/Math.min(m.naturalWidth,m.naturalHeight),w=m.naturalWidth*k,h=m.naturalHeight*k;x.drawImage(m,-w/2,-h/2,w,h)} // cover the circle
-  x.restore();brush(oval(0,0,r-2,r-2),Math.min(1.3,.6+d/600)); // dry-ink outline on top
-  if(CONFIG.showStageNumbers)text(i+1,0,r*.6,Math.max(22,d*.17));
+const ready=m=>m.complete&&m.naturalWidth, sprites={};
+const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);return c};
+function ballArt(i,d){const res=cv.width/W,key=i+':'+d+':'+cv.width;if(sprites[key])return sprites[key];
+  const m=imgs[i],r=d/2,size=d+24,c=canvas(size*res,size*res),g=c.getContext('2d');
+  g.scale(c.width/size,c.height/size);g.translate(size/2,size/2);
+  g.save();g.beginPath();g.arc(0,0,r-2,0,7);g.fillStyle=S[i].color;g.fill();g.clip();
+  if(ready(m)){const k=d/Math.min(m.naturalWidth,m.naturalHeight),w=m.naturalWidth*k,h=m.naturalHeight*k;g.drawImage(m,-w/2,-h/2,w,h)}
+  g.restore();brush(oval(0,0,r-2,r-2),Math.min(1.3,.6+d/600),g);
+  const art={c,size};if(ready(m)&&ready(ink))sprites[key]=art;return art}
+function circle(i,px,py,d,a=0){const base=S[i].d,{c,size}=ballArt(i,base),k=d/base;x.save();x.translate(px,py);x.rotate(a);
+  x.drawImage(c,-size*k/2,-size*k/2,size*k,size*k);
+  if(CONFIG.showStageNumbers)text(i+1,0,d*.3,Math.max(22,d*.17));
   x.restore()}
+// background + cup never move, so they are combined once (and the lid cut out once)
+let still;
+function layers(){if(still&&still.w===cv.width)return still;if(!ready(bg)||!ready(cupImg))return null;
+  const res=cv.width/W,base=canvas(cv.width,cv.height),g=base.getContext('2d');g.scale(res,cv.height/H);
+  g.drawImage(bg,0,0,W,H);g.drawImage(cupImg,534*(1-K),1440*(1-K)+DY,W*K,H*K);
+  const P=[...CUPSHAPE.slice(0,9),...[[932,515],[868,538],[862,508],[820,486],[700,469],[560,461],[440,465],[300,478],[192,503],[186,527],[140,514]].map(T)];
+  const y0=Math.min(...P.map(p=>p[1]))-4,h=Math.max(...P.map(p=>p[1]))+4-y0,lid=canvas(cv.width,h*res),l=lid.getContext('2d');
+  l.scale(res,res);l.translate(0,-y0);l.beginPath();P.forEach((p,i)=>i?l.lineTo(...p):l.moveTo(...p));l.clip();l.drawImage(base,0,0,W,H);
+  return still={w:cv.width,base,lid,y0,h:lid.height/res}}
 function text(t,px,py,size,maxW=920){x.font=`${size}px Chalkduster,ChalkFallback,cursive`;x.textAlign='center';x.textBaseline='middle';
   x.lineWidth=size/6;x.strokeStyle='#2b1d18';x.lineJoin='round';x.strokeText(t,px,py,maxW);x.fillStyle='#fff';x.fillText(t,px,py,maxW)}
 // ---- doodle extras ----
@@ -81,11 +97,11 @@ function sky(t){
   x.restore()}
 // dry-ink stroke lifted from the cup's own outline (assets/brush.png)
 const ink=load('assets/brush.png');
-function brush(pts,k=1){if(!ink.complete||!ink.naturalWidth)return;let at=40;
+function brush(pts,k=1,g=x){if(!ink.complete||!ink.naturalWidth)return;let at=40;
   for(let i=1;i<pts.length;i++){const [ax,ay]=pts[i-1],[bx,by]=pts[i],len=Math.hypot(bx-ax,by-ay);
     if(at+len+3>ink.naturalHeight)at=40;
-    x.save();x.translate(ax,ay);x.rotate(Math.atan2(by-ay,bx-ax)-Math.PI/2);
-    x.drawImage(ink,0,at,22,len+2,-11*k,-1,22*k,len+2);x.restore();at+=len}}
+    g.save();g.translate(ax,ay);g.rotate(Math.atan2(by-ay,bx-ax)-Math.PI/2);
+    g.drawImage(ink,0,at,22,len+2,-11*k,-1,22*k,len+2);g.restore();at+=len}}
 const oval=(cx,cy,rx,ry,a=0,b=Math.PI*2)=>Array.from({length:25},(_,i)=>{const n=a+(b-a)*i/24;return[cx+Math.cos(n)*rx,cy+Math.sin(n)*ry]});
 // outline of the cup: anything clipped with this sits behind it
 const CUPSHAPE=[[132,492],[152,474],[250,456],[400,438],[560,432],[700,438],[820,453],[900,472],[936,490],[928,525],[868,540],[806,1395],[545,1450],[275,1385],[190,530],[140,515]].map(T);
@@ -130,8 +146,8 @@ function gameOver(){x.fillStyle='#2a1d28b3';x.fillRect(0,0,W,H);
   pts.push(pts[0]);
   x.beginPath();pts.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.strokeStyle='#fff6e0';x.lineWidth=36;x.lineJoin='round';x.stroke();x.fillStyle='#e59a68';x.fill();
   brush(pts,1.5);buttonLabel('PLAY AGAIN',cx,cy,66,440)}
-function draw(){x.clearRect(0,0,W,H);if(bg.complete&&bg.naturalWidth)x.drawImage(bg,0,0,W,H);
-  const now=performance.now();sky(now);drawCup();
+function draw(){x.clearRect(0,0,W,H);const L=layers();if(L)x.drawImage(L.base,0,0,W,H);
+  const now=performance.now();sky(now);
   x.setLineDash([14,16]);x.lineWidth=4;
   const ax=clampX(aim,CONFIG.dropY,S[cur].d/2);
   if(!ended&&cool<=0){x.beginPath();x.moveTo(ax,CONFIG.dropY);x.lineTo(ax,1300);x.strokeStyle='#ffffffaa';x.stroke()}
@@ -140,10 +156,7 @@ function draw(){x.clearRect(0,0,W,H);if(bg.complete&&bg.naturalWidth)x.drawImage
   const d=S[cur].d,t=1-Math.max(0,Math.min(1,cool/CONFIG.dropCooldown));
   strawW+=(d+22-strawW)*.2;straw(ax,strawW);
   if(!ended)circle(cur,ax,20+(CONFIG.dropY-20)*t*t,d); // next ball slides down the straw
-  // repaint the orange lid on top, so balls pass behind it
-  if(bg.complete&&bg.naturalWidth){x.save();x.beginPath();
-    [...CUPSHAPE.slice(0,9),...[[932,515],[868,538],[862,508],[820,486],[700,469],[560,461],[440,465],[300,478],[192,503],[186,527],[140,514]].map(T)].forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));
-    x.clip();drawCup();x.restore()}
+  if(L)x.drawImage(L.lid,0,L.y0,W,L.h); // orange lid goes over the balls
   pops=pops.filter(p=>(p.t-=.03)>0);
   for(const p of pops){x.globalAlpha=p.t;x.strokeStyle='#fff';x.lineWidth=6;
     for(let k=0;k<8;k++){const a=k*Math.PI/4,q=p.r+10+(1-p.t)*30;x.beginPath();x.moveTo(p.x+Math.cos(a)*q,p.y+Math.sin(a)*q);x.lineTo(p.x+Math.cos(a)*(q+18),p.y+Math.sin(a)*(q+18));x.stroke()}
