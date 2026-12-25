@@ -7,14 +7,12 @@ const CONFIG = {
   // images: use square (1:1) pictures; they fill the whole circle
   showStageNumbers: false, // true shows the stage number on each circle
   stages: [ // [image, diameter, points when created, circle colour]
-    ['stage-01', 65,  0,'#5a3a2e'], ['stage-02', 88,  1,'#f6b8c4'],
-    ['stage-03', 119,  3,'#c9a5e0'], ['stage-04',149,  6,'#ffd27a'],
-    ['stage-05',184, 10,'#ff9f80'], ['stage-06',222, 15,'#f47c7c'],
-    ['stage-07',265, 21,'#d8e58a'], ['stage-08',315, 28,'#ffc4dd'],
-    ['stage-09',373, 36,'#fff0a0'], ['stage-10',441, 45,'#b5e6b0'],
-    ['stage-11',504, 55,'#a9d8f0'], ['stage-12',567, 66,'#fff8ec']
+    ['stage-01', 70,  0,'#5a3a2e'], ['stage-02',105,  1,'#f6b8c4'],
+    ['stage-03',145,  3,'#c9a5e0'], ['stage-04',195,  6,'#ffd27a'],
+    ['stage-05',255, 10,'#ff9f80'], ['stage-06',330, 15,'#f47c7c'],
+    ['stage-07',430, 21,'#d8e58a'], ['stage-08',567, 28,'#fff8ec']
   ].map(([n,d,points,color]) => ({image:`assets/evolution/${n}.png`, d, points, color})),
-  dropStages: 5,          // only stages 1..5 are handed to the player
+  dropStages: 4,          // only stages 1..4 are handed to the player
   dropCooldown: 500,      // ms
   physics: { gravity: 1.3, restitution: 0.18, friction: 0.3, frictionStatic: 0.5 },
   overflowY: 453,         // danger line

@@ -9,7 +9,7 @@ const bg=load(CONFIG.background), imgs=S.map(s=>load(s.image));
 let W=1080,H=1730;
 function resize(){const k=Math.min(innerWidth/W,innerHeight/H);wrap.style.width=W*k+'px';wrap.style.height=H*k+'px';
   const pg=document.getElementById('page').style;pg.width=W*k+'px';pg.height=H*k+'px';pg.margin='auto'; // same frame as the game
-  const r=Math.min(devicePixelRatio||1,1.6);cv.width=W*k*r;cv.height=H*k*r;x.setTransform(cv.width/W,0,0,cv.height/H,0,0)}
+  const r=Math.min(devicePixelRatio||1,1.35);cv.width=W*k*r;cv.height=H*k*r;x.setTransform(cv.width/W,0,0,cv.height/H,0,0)}
 bg.onload=()=>{W=bg.naturalWidth;H=bg.naturalHeight;resize()};addEventListener('resize',resize);resize();
 
 const music=new Audio(CONFIG.music);music.loop=true;music.volume=CONFIG.musicVolume;
@@ -47,7 +47,7 @@ function drop(){if(ended||cool>0)return;add(cur,clampX(aim,CONFIG.dropY,S[cur].d
 const pageOpen=()=>location.hash==='#namamasko';
 function step(dt){if(ended||pageOpen())return;Engine.update(engine,dt);merge();cool-=dt;
   for(const b of balls){b.age+=dt;const v=b.velocity,s=Math.hypot(v.x,v.y);
-    if(s>14)Body.setVelocity(b,{x:v.x*14/s,y:v.y*14/s});
+    if(s>24)Body.setVelocity(b,{x:v.x*24/s,y:v.y*24/s});
     const above=b.age>1200&&b.position.y-b.circleRadius<CONFIG.overflowY;
     b.high=above?b.high+dt:0;
     if(b.high>CONFIG.overflowTime){ended=true;}}}
@@ -74,11 +74,18 @@ function layers(){if(still&&still.w===cv.width)return still;if(!ready(bg)||!read
   const y0=Math.min(...P.map(p=>p[1]))-4,h=Math.max(...P.map(p=>p[1]))+4-y0,lid=canvas(cv.width,h*res),l=lid.getContext('2d');
   l.scale(res,res);l.translate(0,-y0);l.beginPath();P.forEach((p,i)=>i?l.lineTo(...p):l.moveTo(...p));l.clip();l.drawImage(base,0,0,W,H);
   return still={w:cv.width,base,lid,y0,h:lid.height/res}}
-function text(t,px,py,size,maxW=920){x.font=`${size}px Chalkduster,ChalkFallback,cursive`;x.textAlign='center';x.textBaseline='middle';
-  x.lineWidth=size/6;x.strokeStyle='#2b1d18';x.lineJoin='round';x.strokeText(t,px,py,maxW);x.fillStyle='#fff';x.fillText(t,px,py,maxW)}
+const cache=new Map();
+function stamp(key,px,py,w,h,paint){const res=cv.width/W;key+='@'+cv.width;let c=cache.get(key);
+  if(!c){c=document.createElement('canvas');c.width=Math.ceil(w*res);c.height=Math.ceil(h*res);
+    const g=c.getContext('2d');g.scale(c.width/w,c.height/h);g.translate(w/2,h/2);paint(g);
+    if(cache.size>150)cache.clear();if(ink.complete&&ink.naturalWidth)cache.set(key,c)}
+  x.drawImage(c,px-w/2,py-h/2,w,h)}
+function text(t,px,py,size,maxW=920){const w=Math.min(maxW,String(t).length*size*.8)+size;
+  stamp('t'+t+size,px,py,w,size*1.8,g=>{g.font=`${size}px Chalkduster,ChalkFallback,cursive`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+    g.lineWidth=size/6;g.strokeStyle='#2b1d18';g.strokeText(t,0,0,maxW);g.fillStyle='#fff';g.fillText(t,0,0,maxW)})}
 // ---- doodle extras ----
 const INK='#231a12', CUP='#edd8ab', SHADE='#ddc07c';
-const flakes=Array.from({length:34},(_,i)=>({x:(i*397)%1080,y:(i*233)%1340,r:3+i%4,v:28+(i*7)%30,ph:i}));
+const flakes=Array.from({length:22},(_,i)=>({x:(i*397)%1080,y:(i*233)%1340,r:3+i%4,v:28+(i*7)%30,ph:i}));
 // snowflakes painted once with the same dry-ink stroke, in white
 const art={};
 function flakeArt(n){if(art[n])return art[n];const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
@@ -107,27 +114,28 @@ const oval=(cx,cy,rx,ry,a=0,b=Math.PI*2)=>Array.from({length:25},(_,i)=>{const n
 const CUPSHAPE=[[132,492],[152,474],[250,456],[400,438],[560,432],[700,438],[820,453],[900,472],[936,490],[928,525],[868,540],[806,1395],[545,1450],[275,1385],[190,530],[140,515]].map(T);
 function behindCup(maxY){x.beginPath();x.rect(0,-50,W,maxY+50);CUPSHAPE.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.closePath();x.clip('evenodd')}
 let strawW=80;
-function straw(cx,w){const l=cx-w/2,r=cx+w/2,top=34,ry=11,bottom=640;
+function straw(cx,w){w=Math.round(w/4)*4;const top=34,ry=11,bottom=640,H2=700,l=-w/2,r=w/2;
   x.save(); // only draw above the rim, so nothing peeks out beside the cup
   x.beginPath();[[0,-50],[0,CUPSHAPE[0][1]],...CUPSHAPE.slice(0,9),[1080,CUPSHAPE[8][1]],[1080,-50]].forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.clip();
-  x.fillStyle='#e19b6c';x.fillRect(l,top,w,bottom-top);
+  stamp('straw'+w,cx,H2/2,w+40,H2,g=>{g.translate(0,-H2/2);const cx=0;
+  g.fillStyle='#e19b6c';g.fillRect(l,top,w,bottom-top);
   // dry, broken shading streaks like the ones on the cup
-  x.strokeStyle='#c1855c';x.lineCap='round';
+  g.strokeStyle='#c1855c';g.lineCap='round';
   for(const [dx,lw,dash] of [[8,11,[]],[17,3,[70,9,30,6]],[25,2,[18,14,60,22]],[w-10,8,[]],[w-19,2,[44,12]]]){
-    x.lineWidth=lw;x.setLineDash(dash);x.beginPath();x.moveTo(l+dx,top+12);x.lineTo(l+dx+3,bottom);x.stroke()}
-  x.setLineDash([]);
-  for(const px of [l,r])brush(Array.from({length:9},(_,i)=>[px,top+(bottom-top)*i/8]));
-  x.fillStyle='#c1855c';x.beginPath();x.ellipse(cx,top,w/2,ry,0,0,7);x.fill();brush(oval(cx,top,w/2,ry),.85);
+    g.lineWidth=lw;g.setLineDash(dash);g.beginPath();g.moveTo(l+dx,top+12);g.lineTo(l+dx+3,bottom);g.stroke()}
+  g.setLineDash([]);
+  for(const px of [l,r])brush(Array.from({length:9},(_,i)=>[px,top+(bottom-top)*i/8]),1,g);
+  g.fillStyle='#c1855c';g.beginPath();g.ellipse(cx,top,w/2,ry,0,0,7);g.fill();brush(oval(cx,top,w/2,ry),.85,g);
+  });
   x.restore()}
-function note(px,py){x.save();x.translate(px,py);x.fillStyle=CUP;
-  x.beginPath();x.moveTo(-13,-34);x.lineTo(36,-45);x.lineTo(37,-30);x.lineTo(-12,-19);x.closePath();x.fill();
-  brush([[-13,-34],[36,-45],[37,-30],[-12,-19],[-13,-34]],.8);
-  brush([[-11,23],[-13,-32]],.9);brush([[37,13],[36,-42]],.9);
-  for(const [a,b] of [[-26,25],[22,15]]){x.beginPath();x.ellipse(a,b,17,13,0,0,7);x.fill();brush(oval(a,b,17,13),.8)}
-  if(muted)brush([[-44,-44],[44,40]],1.1);
-  x.restore()}
+function note(g){g.fillStyle=CUP;
+  g.beginPath();g.moveTo(-13,-34);g.lineTo(36,-45);g.lineTo(37,-30);g.lineTo(-12,-19);g.closePath();g.fill();
+  brush([[-13,-34],[36,-45],[37,-30],[-12,-19],[-13,-34]],.8,g);
+  brush([[-11,23],[-13,-32]],.9,g);brush([[37,13],[36,-42]],.9,g);
+  for(const [a,b] of [[-26,25],[22,15]]){g.beginPath();g.ellipse(a,b,17,13,0,0,7);g.fill();brush(oval(a,b,17,13),.8,g)}
+  if(muted)brush([[-44,-44],[44,40]],1.1,g);}
 const lumi=load('assets/lumi.png'), BTN={x:540,y:1240,w:520,h:170};
-new FontFace('ChalkFallback','url(assets/fonts/chalk.ttf)').load().then(f=>document.fonts.add(f)).catch(()=>{});
+new FontFace('ChalkFallback','url(assets/fonts/chalk.ttf)').load().then(f=>{document.fonts.add(f);cache.clear()}).catch(()=>{});
 // bold label, centred on the real shape of the letters (fonts differ between devices)
 function buttonLabel(t,cx,cy,size,maxW){x.save();x.font=`bold ${size}px Chalkduster,ChalkFallback,cursive`;
   x.textAlign='center';x.textBaseline='alphabetic';x.lineJoin='round';
@@ -146,7 +154,8 @@ function gameOver(){x.fillStyle='#2a1d28b3';x.fillRect(0,0,W,H);
   pts.push(pts[0]);
   x.beginPath();pts.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.strokeStyle='#fff6e0';x.lineWidth=36;x.lineJoin='round';x.stroke();x.fillStyle='#e59a68';x.fill();
   brush(pts,1.5);buttonLabel('PLAY AGAIN',cx,cy,66,440)}
-function draw(){x.clearRect(0,0,W,H);const L=layers();if(L)x.drawImage(L.base,0,0,W,H);
+function draw(){x.clearRect(0,0,W,H);const L=layers();
+  if(L&&L.base.parentNode!==wrap){wrap.querySelector('.still')?.remove();L.base.className='still';wrap.insertBefore(L.base,cv)}
   const now=performance.now();sky(now);
   x.setLineDash([14,16]);x.lineWidth=4;
   const ax=clampX(aim,CONFIG.dropY,S[cur].d/2);
@@ -162,7 +171,8 @@ function draw(){x.clearRect(0,0,W,H);const L=layers();if(L)x.drawImage(L.base,0,
     for(let k=0;k<8;k++){const a=k*Math.PI/4,q=p.r+10+(1-p.t)*30;x.beginPath();x.moveTo(p.x+Math.cos(a)*q,p.y+Math.sin(a)*q);x.lineTo(p.x+Math.cos(a)*(q+18),p.y+Math.sin(a)*(q+18));x.stroke()}
     text('+'+p.p,p.x,p.y-p.r-(1-p.t)*60,48);x.globalAlpha=1}
   text('Score',150,70,40);text(score,150,135,70);text('Next',850,65,40);circle(next,850,150,Math.min(S[next].d,110));
-  note(985,1645);if(ended)gameOver();x.font='100px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#000';x.fillText('🫣',95,1650)}
+  stamp('note'+muted,985,1645,130,130,g=>note(g));if(ended)gameOver();stamp('peek',95,1650,140,140,g=>{g.font='100px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';g.fillText('🫣',0,0)});
+  if(location.hash==='#fps')text(fps+' fps',540,60,40)}
 
 const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}};
 let pressing=false;
@@ -176,8 +186,10 @@ addEventListener('keydown',e=>{if(pageOpen())return;if(e.code==='Space'){e.preve
   const d=e.code==='ArrowLeft'?-25:e.code==='ArrowRight'?25:0;if(d)aim=clampX(aim+d,CONFIG.dropY,S[cur].d/2)});
 addEventListener('keydown',e=>{if(e.code==='Enter'&&ended)reset()});
 reset();
-let last=performance.now(),acc=0;
-(function loop(t=last){acc+=Math.min(t-last,50);last=t;while(acc>=8){step(8);acc-=8}draw();requestAnimationFrame(loop)})();
+let last=performance.now(),acc=0,fps=0,frames=0,since=last;
+// one physics step per 1/60 s, never more than two per frame
+(function loop(t=last){acc=Math.min(acc+t-last,34);last=t;while(acc>=15){step(1000/60);acc-=1000/60}draw();
+  frames++;if(t-since>=1000){fps=Math.round(frames*1000/(t-since));frames=0;since=t}requestAnimationFrame(loop)})();
 
 // "namamasko po" page (the phone's back button also closes it)
 const page=document.getElementById('page');
